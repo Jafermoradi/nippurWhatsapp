@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WhatsApp Auto Text Sender</title>
+    <style>
+      :root {
+        font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        color-scheme: light;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(135deg, #f0fff4, #e6fffa);
+        color: #1a202c;
+      }
+      .card {
+        width: min(760px, 92vw);
+        background: #fff;
+        border-radius: 16px;
+        box-shadow: 0 12px 32px rgba(15, 23, 42, 0.15);
+        padding: 1.25rem;
+      }
+      h1 { margin: 0 0 .5rem; font-size: 1.6rem; }
+      p.help { margin: 0 0 1rem; color: #4a5568; }
+      .grid {
+        display: grid;
+        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      }
+      label {
+        font-weight: 600;
+        display: block;
+        margin-bottom: .35rem;
+      }
+      input, textarea, button {
+        width: 100%;
+        border: 1px solid #cbd5e0;
+        border-radius: 10px;
+        padding: .7rem .75rem;
+        font: inherit;
+      }
+      textarea { min-height: 130px; resize: vertical; }
+      .full { grid-column: 1 / -1; }
+      .actions {
+        display: flex;
+        gap: .75rem;
+        flex-wrap: wrap;
+      }
+      button {
+        cursor: pointer;
+        background: #25d366;
+        border-color: #25d366;
+        color: #fff;
+        font-weight: 700;
+      }
+      button.secondary {
+        background: #edf2f7;
+        color: #2d3748;
+        border-color: #cbd5e0;
+      }
+      .status {
+        margin-top: 1rem;
+        background: #f7fafc;
+        border-radius: 10px;
+        padding: .8rem;
+        border: 1px dashed #cbd5e0;
+      }
+      ul { margin: .5rem 0 0 1rem; padding: 0; }
+      code { background: #edf2f7; padding: .15rem .3rem; border-radius: 6px; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>WhatsApp Auto Text Sender</h1>
+      <p class="help">
+        Enter recipients and a message, then start auto-send. This opens pre-filled WhatsApp chats one-by-one every few seconds.
+      </p>
+
+      <form id="senderForm" class="grid">
+        <div class="full">
+          <label for="numbers">Phone numbers (one per line, include country code)</label>
+          <textarea id="numbers" placeholder="15551234567&#10;919876543210" required></textarea>
+        </div>
+
+        <div class="full">
+          <label for="message">Message</label>
+          <textarea id="message" placeholder="Hi! This is an automated WhatsApp text from my form." required></textarea>
+        </div>
+
+        <div>
+          <label for="delay">Delay between chats (seconds)</label>
+          <input id="delay" type="number" min="1" value="4" required />
+        </div>
+
+        <div>
+          <label for="openMode">Open mode</label>
+          <select id="openMode">
+            <option value="tab">New tabs</option>
+            <option value="same">Same tab</option>
+          </select>
+        </div>
+
+        <div class="full actions">
+          <button type="submit">Start Auto Send</button>
+          <button type="button" class="secondary" id="stopBtn">Stop</button>
+        </div>
+      </form>
+
+      <section class="status" id="status">
+        Ready.
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById('senderForm');
+      const stopBtn = document.getElementById('stopBtn');
+      const statusEl = document.getElementById('status');
+      let timer = null;
+      let index = 0;
+      let recipients = [];
+
+      function sanitizeNumber(raw) {
+        return raw.replace(/[^\d]/g, '');
+      }
+
+      function renderStatus(lines) {
+        statusEl.innerHTML = lines;
+      }
+
+      function stopSending(message = 'Stopped.') {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        renderStatus(message);
+      }
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        stopSending('Preparing messages...');
+
+        const rawNumbers = document
+          .getElementById('numbers')
+          .value.split(/\n|,|;/)
+          .map((n) => sanitizeNumber(n.trim()))
+          .filter(Boolean);
+
+        const message = document.getElementById('message').value.trim();
+        const delaySeconds = Number(document.getElementById('delay').value);
+        const openMode = document.getElementById('openMode').value;
+
+        if (!rawNumbers.length || !message || Number.isNaN(delaySeconds) || delaySeconds < 1) {
+          renderStatus('Please provide valid numbers, a message, and delay >= 1 second.');
+          return;
+        }
+
+        recipients = [...new Set(rawNumbers)];
+        index = 0;
+
+        renderStatus(
+          `Starting auto-send for <strong>${recipients.length}</strong> recipients. Keep this page open and allow pop-ups for best results.`
+        );
+
+        const sendNext = () => {
+          if (index >= recipients.length) {
+            stopSending(`Done. Opened ${recipients.length} WhatsApp chats.`);
+            return;
+          }
+
+          const phone = recipients[index];
+          const encoded = encodeURIComponent(message);
+          const url = `https://wa.me/${phone}?text=${encoded}`;
+
+          if (openMode === 'same') {
+            window.location.href = url;
+          } else {
+            window.open(url, '_blank');
+          }
+
+          index += 1;
+          renderStatus(`Opened ${index}/${recipients.length}: <code>${phone}</code>`);
+        };
+
+        sendNext();
+        timer = setInterval(sendNext, delaySeconds * 1000);
+      });
+
+      stopBtn.addEventListener('click', () => stopSending());
+    </script>
+  </body>
+</html>
